@@ -309,6 +309,25 @@ label.f>span .req{color:var(--bad)}
 .kv span:first-child{color:var(--fg2)}
 .kv b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+
+/* ===== 回顾页 ===== */
+.stat-row{display:flex;gap:10px;margin-top:6px}
+.stat{flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:var(--r2);padding:10px 8px;text-align:center}
+.stat b{display:block;font-size:20px;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.stat span{display:block;font-size:var(--fs3);color:var(--fg3);margin-top:3px;white-space:nowrap}
+.hist-card{cursor:pointer;transition:.15s;margin-bottom:9px}
+.hist-card:hover{border-color:var(--line2);box-shadow:var(--sh2)}
+.hist-card:active{transform:scale(.995)}
+.hist-card:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.hist-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs2)}
+.hist-top b{font-size:16px;font-variant-numeric:tabular-nums}
+.hist-n{font-variant-numeric:tabular-nums;color:var(--good);font-weight:600}
+.hist-goal{margin-top:7px;font-size:var(--fs2);color:var(--fg);line-height:1.55;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.hist-meta{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:var(--fs3);color:var(--fg3)}
+.hist-go{color:var(--accent);font-weight:600}
+.hist-top .sp,.hist-meta .sp,.hist-banner .sp{flex:1}
+.hist-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:var(--fs2);background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
+.hist-banner b{font-variant-numeric:tabular-nums}
 .mt0{margin-top:0}.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}
 .mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
 .muted{color:var(--fg3);font-size:var(--fs3)}
@@ -380,6 +399,7 @@ input, textarea, select, button{touch-action:manipulation}
 <nav class="tabs" id="tabs" role="tablist">
   <button class="tab" role="tab" data-tab="dash"  aria-selected="true">仪表盘</button>
   <button class="tab" role="tab" data-tab="six"   aria-selected="false">六时书</button>
+  <button class="tab" role="tab" data-tab="history" aria-selected="false">回顾</button>
   <button class="tab" role="tab" data-tab="seeds" aria-selected="false">种子库</button>
   <button class="tab" role="tab" data-tab="goal"  aria-selected="false">四步骤</button>
   <button class="tab" role="tab" data-tab="clean" aria-selected="false">四力量</button>
@@ -389,6 +409,7 @@ input, textarea, select, button{touch-action:manipulation}
 <main>
   <section id="sec-dash"  class="page on"></section>
   <section id="sec-six"   class="page"></section>
+  <section id="sec-history" class="page"></section>
   <section id="sec-seeds" class="page"></section>
   <section id="sec-goal"  class="page"></section>
   <section id="sec-clean" class="page"></section>
@@ -1494,10 +1515,12 @@ R.dash = function(){
   return ''
   + storageTipHTML()
   + planCardHTML(d)
+  + prevDayCardHTML()
   + (UI.freshDismissed || hasUserContent() ? '' : freshCardHTML())
   + '<div class="grid g3">'
   +   '<div class="card">'
-  +     '<div class="card-h"><h2>今日进度</h2><span class="sub">' + TIERS[d.tier].label + ' · ' + (d.mode==='focus'?'专注模式':'顺序循环') + '</span></div>'
+  +     '<div class="card-h"><h2>今日进度</h2><span class="sub">' + TIERS[d.tier].label + ' · ' + (d.mode==='focus'?'专注模式':'顺序循环') + '</span><span class="sp"></span>'
+  +       '<button class="btn sm" data-act="goto-history">回顾</button></div>'
   +     '<div class="streak">' + done + '<span style="font-size:15px;color:var(--fg3)">/' + d.slots.length + '</span>'
   +       '<small>已完成时段 · 连续 ' + st + ' 天（历史最长 ' + bestStreak() + '）</small></div>'
   +     '<div class="dots mt12">' + d.slots.map(s => '<i class="' + (s.done?'on':(s===next?'cur':'')) + '"></i>').join('') + '</div>'
@@ -1532,8 +1555,16 @@ R.dash = function(){
 
 R.six = function(){
   const d = DS.days[UI.date] || Rot.buildSlots(UI.date);
-  const html = []
-  .concat('<div class="row mb12">'
+  const html = [];
+  // 在看历史日期时给一条明显提示，避免误以为「今天没记录」
+  if (UI.date !== todayStr()){
+    html.push('<div class="card hist-banner mb12">'
+      + '<span>正在查看 <b>' + UI.date + ' ' + weekdayCN(UI.date) + '</b> 的记录</span>'
+      + '<span class="sp"></span>'
+      + '<button class="btn sm" data-act="day-today">回到今天</button>'
+      + '</div>');
+  }
+  html.push('<div class="row mb12">'
     + '<button class="btn sm" data-act="day-prev">← 前一天</button>'
     + '<input class="inp" type="date" value="' + UI.date + '" data-change="date" style="width:auto">'
     + '<button class="btn sm" data-act="day-next">后一天 →</button>'
@@ -1549,6 +1580,156 @@ R.six = function(){
     html.push('<div class="sec-title mt16">已归档时段</div><div class="note">降档后保留的 ' + d.archivedSlots.length + ' 条记录，导出时仍可见。</div>');
   }
   return html.join('');
+};
+
+/* ===== 回顾：把写过的每一天都列出来，随时翻 =====
+   数据本来就一直在 localStorage（DS.days 按日期存），以前只是没有入口，
+   跨天后 UI.date 自动滚到今天，昨天的记录就"看不见"了 —— 不是丢了。
+   这里按日期倒序列出所有有内容的天，点一下回到六时书那一天。 */
+function dayHasRecord(d){
+  if (!d) return false;
+  if (trim(d.goal) || trim(d.motive) || trim(d.note)) return true;
+  if ((d.plan || []).length) return true;
+  if ((d.archivedSlots || []).length) return true;
+  return (d.slots || []).some(function(s){
+    return trim(s.plus) || trim(s.minus) || trim(s.todo) || s.done;
+  });
+}
+
+function daySummary(d){
+  const slots = d.slots || [];
+  const plan  = d.plan || [];
+  return {
+    total: slots.length,
+    done: slots.filter(function(s){ return s.done; }).length,
+    written: slots.filter(function(s){ return trim(s.plus) || trim(s.minus) || trim(s.todo); }).length,
+    planTotal: plan.length,
+    planDone: plan.filter(function(p){ return p.done; }).length
+  };
+}
+
+/* 仪表盘上的「昨天」卡片：只在看今天时出现，昨天有内容才显示。
+   目的很直接——第二天打开就能看见昨天写了什么，不用自己去找入口。 */
+function prevDayCardHTML(){
+  if (UI.date !== todayStr()) return '';
+  const y = dateAdd(todayStr(), -1);
+  const d = DS.days[y];
+  if (!dayHasRecord(d)) return '';
+  const s = daySummary(d);
+  const goal = trim(d.goal || '');
+  return '<div class="card hist-card mt12" data-act="open-day" data-date="' + y + '" role="button" tabindex="0">'
+    + '<div class="hist-top">'
+    +   '<b>昨天</b>'
+    +   '<span class="muted">' + y.slice(5).replace('-', '/') + ' ' + weekdayCN(y) + '</span>'
+    +   '<span class="sp"></span>'
+    +   '<span class="muted">已完成</span>'
+    +   '<span class="hist-n">' + s.done + '/' + s.total + '</span>'
+    + '</div>'
+    + (goal ? '<div class="hist-goal">🎯 ' + esc(goal) + '</div>' : '')
+    + '<div class="hist-meta">已写时段 ' + s.written
+    +   (s.planTotal ? ' · 计划 ' + s.planDone + '/' + s.planTotal : '')
+    +   '<span class="sp"></span><span class="hist-go">查看 →</span></div>'
+    + '</div>';
+}
+
+/* 本地占用体检：只在偏大时才出现，平时不打扰。
+   浏览器 localStorage 通常只有 5 MB 左右，写满后新记录会降级到内存、刷新即丢，
+   所以提前提醒导出备份。 */
+function localUsageChars(){
+  try {
+    let total = 0;
+    for (let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if (k && k.indexOf('sw.v1.') === 0) total += k.length + (localStorage.getItem(k) || '').length;
+    }
+    return total;
+  } catch(e){ return null; }
+}
+
+function storageMeterHTML(){
+  const chars = localUsageChars();
+  if (chars === null) return '';
+  const mb = chars * 2 / 1048576;   // UTF-16
+  if (mb < 2.5) return '';
+  return '<div class="card mt16">'
+    + '<div class="card-h"><h2>本地存储</h2><span class="sp"></span><span class="muted">约 ' + mb.toFixed(1) + ' MB</span></div>'
+    + '<div class="note ' + (mb > 4 ? 'bad' : 'warn') + '">浏览器给每个网站的空间通常只有 5 MB 左右。'
+    + '写满之后，新记录会退到临时内存里，一刷新就没了。'
+    + '<br>现在就<b>导出一份 .swpack 备份</b>（设置 → 数据管理 → 导出快照），以后换设备也靠它。</div>'
+    + '</div>';
+}
+
+R.history = function(){
+  const all  = DS.days || {};
+  const list = Object.keys(all).filter(function(ds){ return dayHasRecord(all[ds]); }).sort().reverse();
+
+  if (!list.length){
+    return '<div class="card">'
+      + '<div class="card-h"><h2>回顾</h2></div>'
+      + '<div class="note">还没有任何记录。写完第一天的六时书后，这里会按日期把它们全部收起来，随时能翻。</div>'
+      + '<div class="note mt12">记录存在你自己的浏览器里，不上传、也不会自动删除。换手机或清缓存前，请先到「设置 → 数据管理」导出备份。</div>'
+      + '</div>';
+  }
+
+  const set = {};
+  list.forEach(function(ds){ set[ds] = 1; });
+
+  const thisMonth = todayStr().slice(0, 7);
+  const monthCount = list.filter(function(ds){ return ds.slice(0, 7) === thisMonth; }).length;
+
+  // 当前连续：今天有记录就从今天数，没有就从昨天数（今天还没写不算断）
+  let streak = 0, cursor = todayStr();
+  if (!set[cursor]) cursor = dateAdd(cursor, -1);
+  while (set[cursor]) { streak++; cursor = dateAdd(cursor, -1); }
+
+  let html = '<div class="card">'
+    + '<div class="card-h"><h2>回顾</h2><span class="sp"></span><span class="muted">共 ' + list.length + ' 天</span></div>'
+    + '<div class="stat-row">'
+    +   '<div class="stat"><b>' + list.length + '</b><span>累计天数</span></div>'
+    +   '<div class="stat"><b>' + monthCount + '</b><span>本月</span></div>'
+    +   '<div class="stat"><b>' + streak + '</b><span>当前连续</span></div>'
+    + '</div>'
+    + '<div class="note mt12">按日期倒序。点任意一天，可以打开查看、补写或修改。</div>'
+    + '</div>';
+
+  // 按月分组
+  const groups = {};
+  list.forEach(function(ds){
+    const m = ds.slice(0, 7);
+    (groups[m] = groups[m] || []).push(ds);
+  });
+
+  Object.keys(groups).sort().reverse().forEach(function(m){
+    const arr = groups[m];
+    html += '<div class="sec-title mt16">' + m.slice(0, 4) + ' 年 ' + m.slice(5, 7) + ' 月'
+          + '<span class="muted"> · ' + arr.length + ' 天</span></div>';
+
+    arr.forEach(function(ds){
+      const d = all[ds];
+      const s = daySummary(d);
+      const tier = (TIERS[d.tier] || TIERS['6']).label;
+      const goal = trim(d.goal || '');
+      const isToday = ds === todayStr();
+
+      html += '<div class="card hist-card" data-act="open-day" data-date="' + ds + '" role="button" tabindex="0">'
+        + '<div class="hist-top">'
+        +   '<b>' + ds.slice(5).replace('-', '/') + '</b>'
+        +   '<span class="muted">' + weekdayCN(ds) + '</span>'
+        +   (isToday ? '<span class="chip on">今天</span>' : '')
+        +   '<span class="sp"></span>'
+        +   '<span class="badge">' + tier + '</span>'
+        +   '<span class="hist-n">' + s.done + '/' + s.total + '</span>'
+        + '</div>'
+        + (goal ? '<div class="hist-goal">🎯 ' + esc(goal) + '</div>' : '')
+        + '<div class="hist-meta">已写时段 ' + s.written
+        +   (s.done ? ' · 完成 ' + s.done : '')
+        +   (s.planTotal ? ' · 计划 ' + s.planDone + '/' + s.planTotal : '')
+        +   '<span class="sp"></span><span class="hist-go">查看 →</span></div>'
+        + '</div>';
+    });
+  });
+
+  return html + storageMeterHTML();
 };
 
 /** 每日计划：每天一份（按日期独立），带时间点，添加/勾选/删除即时落库、刷新不丢 */
@@ -2723,7 +2904,7 @@ R.set = function(){
 
 /* ===== 16. 渲染入口 ===== */
 function render(){
-  const id = { dash:'dash', six:'six', seeds:'seeds', goal:'goal', clean:'clean', set:'set' }[UI.tab];
+  const id = { dash:'dash', six:'six', history:'history', seeds:'seeds', goal:'goal', clean:'clean', set:'set' }[UI.tab];
   $$('.page').forEach(p => p.classList.remove('on'));
   $('#sec-' + id).classList.add('on');
   $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === UI.tab)));
@@ -2924,6 +3105,18 @@ document.addEventListener('click', function(e){
     case 'day-prev': UI.date = dateAdd(UI.date,-1); Rot.invalidate(); Rot.buildSlots(UI.date); render(); break;
     case 'day-next': UI.date = dateAdd(UI.date,  1); Rot.invalidate(); Rot.buildSlots(UI.date); render(); break;
     case 'day-today': UI.date = todayStr(); Rot.invalidate(); Rot.buildSlots(UI.date); render(); break;
+    case 'goto-history': goto('history'); break;
+    /* 从「回顾」点进来：切到那一天并跳到六时书。
+       已有数据不重建（buildSlots 会写 updatedAt，没必要），只有缺这天时才生成。 */
+    case 'open-day': {
+      const ds = btn.dataset.date;
+      if (!ds) break;
+      UI.date = ds;
+      Rot.invalidate();
+      if (!DS.days[ds]) Rot.buildSlots(ds);
+      goto('six');
+      break;
+    }
 
     case 'tip-dismiss': {
       lsSet('sw.v1.tipDismissed', '1');
