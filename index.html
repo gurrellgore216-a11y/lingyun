@@ -386,6 +386,23 @@ input, textarea, select, button{touch-action:manipulation}
   .card{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
   .page{display:block!important}
 }
+/* ===== 语音输入（麦克风按钮） ===== */
+.has-mic{display:inline-block;vertical-align:middle;width:calc(100% - 42px)}
+.vmic{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:34px;height:34px;margin-left:6px;padding:0;
+  border:1px solid var(--line2);border-radius:var(--r2);
+  background:var(--card2);color:var(--fg2);cursor:pointer;
+  vertical-align:middle;flex:0 0 auto;transition:.15s;
+}
+.vmic:hover{border-color:var(--accent);color:var(--accent)}
+.vmic.rec{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.vmic.off{opacity:.5}
+.vmic svg{width:16px;height:16px;display:block}
+@media(max-width:640px){
+  .has-mic{width:calc(100% - 48px)}
+  .vmic{width:40px;height:40px}
+}
 </style>
 </head>
 <body>
@@ -2903,6 +2920,101 @@ R.set = function(){
 };
 
 /* ===== 16. 渲染入口 ===== */
+/* ===== 语音输入（原生 Web Speech API，零后端、零费用） =====
+   给三类输入框旁挂麦克风：今日计划 / 目标·动机 / 六时书三栏。
+   识别后复用现有 input 事件链落库，不改任何数据结构。 */
+const MIC_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="18" x2="12" y2="22"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const Voice = {
+  SR: window.SpeechRecognition || window.webkitSpeechRecognition || null,
+  rec: null, activeBtn: null,
+  supported(){ return !!this.SR; },
+  decorate(){
+    const nodes = document.querySelectorAll('.plan-text, [data-dayf="goal"], [data-dayf="motive"], [data-slot][data-f]');
+    for (let i = 0; i < nodes.length; i++){
+      const inp = nodes[i];
+      if (inp.dataset.voiceDecorated) continue;
+      inp.dataset.voiceDecorated = '1';
+      inp.classList.add('has-mic');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'vmic' + (Voice.supported() ? '' : ' off');
+      b.dataset.act = 'voice';
+      b.innerHTML = MIC_ICON;
+      b.title = Voice.supported() ? '点一下说话，说完自动填入' : '当前浏览器不支持语音，请用 Chrome / Edge 打开';
+      inp.insertAdjacentElement('afterend', b);
+    }
+    this.hintOnce();
+  },
+  hintOnce(){
+    try {
+      if (sessionStorage.getItem('lingyun_voice_hint')) return;
+      sessionStorage.setItem('lingyun_voice_hint', '1');
+    } catch(e){}
+    if (this.supported())
+      toast('语音按钮已就位：点输入框右边的麦克风说话。微信里请点右上角「···」→「在浏览器打开」', 5200);
+    else
+      toast('这个浏览器不支持语音：请用电脑 Chrome/Edge 或手机 Chrome；微信里点右上角「···」→「在浏览器打开」', 5200);
+  },
+  toggle(btn){
+    if (!this.supported()){
+      toast('这个浏览器不支持语音。请用电脑 Chrome/Edge，或手机 Chrome；微信里点右上角「···」→「在浏览器打开」', 5200);
+      return;
+    }
+    if (this.rec){ try { this.rec.stop(); } catch(e){} return; }
+    const inp = btn.previousElementSibling;
+    if (!inp || !inp.classList || !inp.classList.contains('inp')){ toast('找不到输入框'); return; }
+    this.start(btn, inp);
+  },
+  start(btn, inp){
+    const rec = new this.SR();
+    rec.lang = 'zh-CN';
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let finalText = '', errored = false;
+    const self = this;
+    this.rec = rec; this.activeBtn = btn;
+    btn.classList.add('rec'); btn.innerHTML = STOP_ICON; btn.title = '正在听…说完自动填入，或再点一次结束';
+    rec.onresult = function(e){
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+      }
+    };
+    rec.onerror = function(e){
+      errored = true; self.cleanup();
+      if (e.error === 'not-allowed') toast('请允许麦克风权限（浏览器弹窗点「允许」）', 4500);
+      else if (e.error === 'no-speech') toast('没听到声音，再点一次麦克风说');
+      else if (e.error === 'network') toast('语音识别需要联网，请检查网络');
+      else if (e.error !== 'aborted') toast('语音出错了：' + e.error);
+    };
+    rec.onend = function(){
+      if (errored) return;
+      self.cleanup();
+      const t = finalText.trim();
+      if (!t){ toast('没识别到内容，再试一次'); return; }
+      inp.value = t;
+      inp.dispatchEvent(new Event('input', { bubbles:true }));
+      if (inp.classList.contains('plan-text')){
+        const add = document.querySelector('#plan-block [data-act="plan-add"]');
+        if (add) add.click();
+      } else {
+        toast('已填入：' + (t.length > 16 ? t.slice(0,16)+'…' : t));
+      }
+    };
+    try { rec.start(); }
+    catch(err){ self.cleanup(); toast('语音启动失败：' + err.message); }
+  },
+  cleanup(){
+    if (this.activeBtn){
+      this.activeBtn.classList.remove('rec');
+      this.activeBtn.innerHTML = MIC_ICON;
+      this.activeBtn.title = '点一下说话，说完自动填入';
+    }
+    this.rec = null; this.activeBtn = null;
+  }
+};
+
 function render(){
   const id = { dash:'dash', six:'six', history:'history', seeds:'seeds', goal:'goal', clean:'clean', set:'set' }[UI.tab];
   $$('.page').forEach(p => p.classList.remove('on'));
@@ -2914,6 +3026,7 @@ function render(){
     if (window.console) console.error(e);
   }
   renderAppBar();
+  Voice.decorate();
 }
 
 function goto(tab){ UI.tab = tab; render(); window.scrollTo(0,0); }
@@ -3124,6 +3237,7 @@ document.addEventListener('click', function(e){
       break;
     }
 
+    case 'voice': Voice.toggle(btn); break;
     case 'plan-add': {
       const d2 = DS.days[UI.date] || Rot.buildSlots(UI.date);
       const block = document.getElementById('plan-block');
